@@ -156,6 +156,20 @@
               <textarea name="rewrite_prompt" rows="6"></textarea>
             </div>
 
+            <div class="form-section-divider">Reranking</div>
+            <div class="form-row">
+              <label>Rerank model <span class="muted">Choose Disabled to turn it off</span></label>
+              <select name="rerank_model"><option value="">Disabled</option></select>
+            </div>
+            <div class="form-row">
+              <label>Rerank candidates <span class="muted">Chunks reranked; Top N are kept (1 to 100)</span></label>
+              <input type="number" name="rerank_candidates" min="1" max="100" />
+            </div>
+            <div class="form-row">
+              <label>Min rerank score <span class="muted">0 to 1; 0 keeps all</span></label>
+              <input type="number" name="rerank_min_score" step="0.01" min="0" max="1" />
+            </div>
+
             <div class="form-actions">
               <button type="submit" class="btn-primary">Save changes</button>
               <span id="ws-settings-msg" class="status-msg"></span>
@@ -322,6 +336,20 @@
                 <label>Rewrite prompt <span class="muted">Leave empty to use the built-in prompt</span></label>
                 <textarea name="rewrite_prompt" rows="4" placeholder="Leave blank to use the built-in default rewrite prompt..."></textarea>
               </div>
+
+              <div class="form-section-divider">Reranking</div>
+              <div class="form-row">
+                <label>Rerank model <span class="muted">Choose Disabled to turn it off</span></label>
+                <select name="rerank_model"><option value="">Disabled</option></select>
+              </div>
+              <div class="form-row">
+                <label>Rerank candidates <span class="muted">Chunks reranked; Top N are kept (1 to 100)</span></label>
+                <input type="number" name="rerank_candidates" min="1" max="100" />
+              </div>
+              <div class="form-row">
+                <label>Min rerank score <span class="muted">0 to 1; 0 keeps all</span></label>
+                <input type="number" name="rerank_min_score" step="0.01" min="0" max="1" />
+              </div>
             </div>
 
             <div class="form-actions">
@@ -398,6 +426,20 @@
           <div class="form-row full-width">
             <label>Rewrite prompt <span class="muted">Leave empty to use the built-in prompt</span></label>
             <textarea name="rewrite_prompt" rows="6"></textarea>
+          </div>
+
+          <div class="form-section-divider">Reranking</div>
+          <div class="form-row">
+            <label>Rerank model <span class="muted">Choose Disabled to turn it off</span></label>
+            <select name="rerank_model"><option value="">Disabled</option></select>
+          </div>
+          <div class="form-row">
+            <label>Rerank candidates <span class="muted">Chunks reranked; Top N are kept (1 to 100)</span></label>
+            <input type="number" name="rerank_candidates" min="1" max="100" />
+          </div>
+          <div class="form-row">
+            <label>Min rerank score <span class="muted">0 to 1; 0 keeps all</span></label>
+            <input type="number" name="rerank_min_score" step="0.01" min="0" max="1" />
           </div>
 
           <div class="form-actions">

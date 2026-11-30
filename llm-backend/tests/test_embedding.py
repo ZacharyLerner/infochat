@@ -99,6 +99,24 @@ class TestEmbedWorkspaceFile:
         assert vectors[0]["data"] == {"float32": [0.1, 0.2]}
         assert vectors[0]["metadata"] == {"text": "a", "filename": "report.pdf", "doc_id": doc_id, "chunk_index": 0}
 
+    def test_embeds_title_before_chunk_but_stores_bare_text(self, s3v):
+        sent = []
+        import db
+        with (
+            patch.object(db, "get_workspace", return_value=_ws()),
+            patch("embedding.SimpleDirectoryReader") as mock_reader,
+            patch("embedding.SentenceSplitter") as mock_splitter,
+            patch("embedding.litellm.embedding",
+                  side_effect=lambda input, **kw: sent.extend(input) or _embedding_response([[0.1]] * len(input))),
+        ):
+            node = MagicMock()
+            node.get_content.return_value = "body"
+            mock_reader.return_value.load_data.return_value = [MagicMock()]
+            mock_splitter.return_value.get_nodes_from_documents.return_value = [node]
+            embedding.embed_workspace_file("test-ws", "notes.md", io.BytesIO(b"x"))
+        assert sent == ["Title: notes.md\n\nbody"]
+        assert s3v.put_vectors.call_args.kwargs["vectors"][0]["metadata"]["text"] == "body"
+
     def test_failed_upload_cleans_up_written_keys(self, s3v):
         s3v.put_vectors.side_effect = [None, RuntimeError("throttled")]
         with pytest.raises(RuntimeError):

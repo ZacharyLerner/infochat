@@ -255,7 +255,7 @@ async def list_models(body: ListModelsRequest):
 
     Each gateway entry carries a "mode" (chat, embedding, ...). Entries without
     one are classified by name ("embed" in the id). Other modes (image, audio,
-    rerank, ...) are left out.
+    ...) are left out.
     """
     api_key = body.api_key
     if not api_key:
@@ -280,7 +280,7 @@ async def list_models(body: ListModelsRequest):
     if res.status_code != 200:
         raise HTTPException(status_code=502, detail=f"LLM gateway returned {res.status_code}.")
 
-    llm_models, embedding_models = set(), set()
+    llm_models, embedding_models, rerank_models = set(), set(), set()
     for m in res.json().get("data", []):
         model_id = m.get("id")
         if not model_id:
@@ -290,8 +290,10 @@ async def list_models(body: ListModelsRequest):
             llm_models.add(model_id)
         elif mode == "embedding":
             embedding_models.add(model_id)
-    llm_models, embedding_models = sorted(llm_models), sorted(embedding_models)
-    return {"llm_models": llm_models, "embedding_models": embedding_models}
+        elif mode == "rerank":
+            rerank_models.add(model_id)
+    return {"llm_models": sorted(llm_models), "embedding_models": sorted(embedding_models),
+            "rerank_models": sorted(rerank_models)}
 
 
 
@@ -312,6 +314,9 @@ class CreateWorkspace(BaseModel):
     searxng_query_suffix: Optional[str] = Field(None, description="Text appended to every web search query (e.g. 'site:uri.edu'). Does not affect vector retrieval.")
     rewrite_model: Optional[str] = Field(None, description="LiteLLM model string for query rewriting (e.g. 'openai/gpt-4o-mini'). Leave blank to disable rewriting.")
     rewrite_prompt: Optional[str] = Field(None, description="System prompt for the query rewriter. Leave blank to use the built-in default.")
+    rerank_model: Optional[str] = Field(None, description="Gateway rerank model (mode 'rerank' in /api/models). Leave blank to disable reranking.")
+    rerank_candidates: Optional[int] = Field(None, description="Chunks fetched from the vector index for the reranker to reorder; the best top_n are kept (1–100).")
+    rerank_min_score: Optional[float] = Field(None, description="Minimum rerank relevance score (0–1) a chunk must meet. 0 keeps all.")
 
 
 class UpdateWorkspace(BaseModel):
@@ -329,6 +334,9 @@ class UpdateWorkspace(BaseModel):
     searxng_query_suffix: Optional[str] = Field(None, description="Text appended to every web search query (e.g. 'site:uri.edu'). Does not affect vector retrieval.")
     rewrite_model: Optional[str] = Field(None, description="Model for query rewriting. Empty string disables rewriting.")
     rewrite_prompt: Optional[str] = Field(None, description="Custom rewrite prompt. Empty string uses built-in default.")
+    rerank_model: Optional[str] = Field(None, description="Gateway rerank model (mode 'rerank' in /api/models). Leave blank to disable reranking.")
+    rerank_candidates: Optional[int] = Field(None, description="Chunks fetched from the vector index for the reranker to reorder; the best top_n are kept (1–100).")
+    rerank_min_score: Optional[float] = Field(None, description="Minimum rerank relevance score (0–1) a chunk must meet. 0 keeps all.")
 
 
 class QueryRequest(BaseModel):
@@ -351,6 +359,14 @@ class UpdateSettings(BaseModel):
     searxng_query_suffix: Optional[str] = None
     rewrite_model: Optional[str] = None
     rewrite_prompt: Optional[str] = None
+    rerank_model: Optional[str] = None
+    rerank_candidates: Optional[int] = None
+    rerank_min_score: Optional[float] = None
+
+
+def _clamp_candidates(n: Optional[int]) -> Optional[int]:
+    """Keep rerank_candidates within what one S3 Vectors query returns (1–100)."""
+    return None if n is None else max(1, min(int(n), 100))
 
 
 # --- API key masking ---------------------------------------------------------
@@ -383,6 +399,7 @@ def update_settings(body: UpdateSettings, request: Request):
     # Clamp num_results to 1–10
     if fields.get("searxng_num_results") is not None:
         fields["searxng_num_results"] = max(1, min(int(fields["searxng_num_results"]), 10))
+    fields["rerank_candidates"] = _clamp_candidates(fields["rerank_candidates"])
     return _mask_keys(db.update_settings(**fields))
 
 
@@ -421,6 +438,9 @@ def create_workspace(body: CreateWorkspace, request: Request):
         searxng_query_suffix=body.searxng_query_suffix or "",
         rewrite_model=body.rewrite_model or "",
         rewrite_prompt=body.rewrite_prompt or "",
+        rerank_model=body.rerank_model or "",
+        rerank_candidates=_clamp_candidates(body.rerank_candidates),
+        rerank_min_score=body.rerank_min_score,
     )
     # Every workspace needs its S3 Vectors index; roll back if it can't be made.
     try:
@@ -448,6 +468,7 @@ def update_workspace(slug: str, body: UpdateWorkspace, request: Request):
     fields = body.model_dump()
     if fields.get("searxng_enabled") is not None:
         fields["searxng_enabled"] = int(fields["searxng_enabled"])
+    fields["rerank_candidates"] = _clamp_candidates(fields["rerank_candidates"])
     ws = db.update_workspace(slug, **fields)
     if body.name is not None:
         manager.on_workspace_renamed(slug=slug, new_name=body.name)

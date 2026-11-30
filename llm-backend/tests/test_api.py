@@ -270,7 +270,8 @@ class TestListModels:
                 class Res:
                     status_code = 200
                     def json(self):
-                        return {"data": [{"id": "openai/gpt-4o"}, {"id": "text-embed-3"}]}
+                        return {"data": [{"id": "openai/gpt-4o"}, {"id": "text-embed-3"},
+                                         {"id": "cohere-rerank", "mode": "rerank"}, {"id": "dall-e", "mode": "image"}]}
                 return Res()
         return patch("main._httpx.AsyncClient", FakeGateway)
 
@@ -282,8 +283,17 @@ class TestListModels:
             res = test_client.post("/api/models", json={"workspace": ws["slug"]}, headers=AUTH_HEADERS)
             test_client.post("/api/models", json={}, headers=AUTH_HEADERS)
             test_client.post("/api/models", json={"api_key": "sk-typed", "workspace": ws["slug"]}, headers=AUTH_HEADERS)
-        assert res.json() == {"llm_models": ["openai/gpt-4o"], "embedding_models": ["text-embed-3"]}
+        assert res.json() == {"llm_models": ["openai/gpt-4o"], "embedding_models": ["text-embed-3"],
+                              "rerank_models": ["cohere-rerank"]}
         assert seen == ["Bearer sk-ws", "Bearer sk-global", "Bearer sk-typed"]
+
+    def test_rerank_settings_saved_and_candidates_clamped(self, test_client):
+        ws = test_client.post("/api/workspace", json={"name": "Rerank", "rerank_model": "cohere-rerank",
+                                                      "rerank_candidates": 500}, headers=AUTH_HEADERS).json()
+        assert (ws["rerank_model"], ws["rerank_candidates"], ws["rerank_min_score"]) == ("cohere-rerank", 100, 0.0)
+        ws = test_client.put(f"/api/workspace/{ws['slug']}", json={"rerank_model": "", "rerank_min_score": 0.3},
+                             headers=AUTH_HEADERS).json()
+        assert (ws["rerank_model"], ws["rerank_min_score"]) == ("", 0.3)
 
     def test_unknown_workspace_and_missing_key_are_rejected(self, test_client):
         assert test_client.post("/api/models", json={"workspace": "nope"}, headers=AUTH_HEADERS).status_code == 404

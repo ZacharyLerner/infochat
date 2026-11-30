@@ -533,8 +533,9 @@ workspaceSettingsForm.addEventListener('submit', async (e) => {
     'llm_model', 'api_key', 'temperature', 'top_n',
     'similarity_threshold', 'system_prompt', 'embed_api_key',
     'searxng_num_results', 'searxng_query_suffix', 'rewrite_model', 'rewrite_prompt',
+    'rerank_model', 'rerank_candidates', 'rerank_min_score',
   ]);
-  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results']);
+  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results', 'rerank_candidates', 'rerank_min_score']);
   data.searxng_enabled = workspaceSettingsForm.elements['searxng_enabled'].checked ? 1 : 0;
 
   showMsg(wsSettingsMsg, 'Saving...');
@@ -611,6 +612,7 @@ const _SETTINGS_MODEL_FIELDS = [
   ['llm_model', 'llm_models'],
   ['embed_model', 'embedding_models'],
   ['rewrite_model', 'llm_models'],
+  ['rerank_model', 'rerank_models'],
 ];
 
 async function loadSettingsModels(form, msgEl, current, workspace) {
@@ -651,6 +653,7 @@ function resetModelSelects() {
     createWorkspaceForm.elements[name].innerHTML = _DEFAULT_OPTION;
   });
   createWorkspaceForm.elements['rewrite_model'].innerHTML = _REWRITE_OFF_OPTION;
+  createWorkspaceForm.elements['rerank_model'].innerHTML = _REWRITE_OFF_OPTION;
 }
 
 // Returns true when the dropdowns were filled; shows an error on step 1 if not.
@@ -666,10 +669,11 @@ async function loadModelOptions() {
     showMsg(createWorkspaceMsg, `Could not load models: ${err.detail || res.status}`, 'error');
     return false;
   }
-  const { llm_models, embedding_models } = await res.json();
+  const { llm_models, embedding_models, rerank_models } = await res.json();
   setSelectOptions(createWorkspaceForm.elements['llm_model'], llm_models);
   setSelectOptions(createWorkspaceForm.elements['embed_model'], embedding_models);
   setSelectOptions(createWorkspaceForm.elements['rewrite_model'], llm_models, _REWRITE_OFF_OPTION);
+  setSelectOptions(createWorkspaceForm.elements['rerank_model'], rerank_models, _REWRITE_OFF_OPTION);
   return true;
 }
 
@@ -722,8 +726,9 @@ createWorkspaceForm.addEventListener('submit', async (e) => {
     'similarity_threshold',
     'embed_model', 'embed_api_key', 'system_prompt',
     'searxng_num_results', 'searxng_query_suffix', 'rewrite_model', 'rewrite_prompt',
+    'rerank_model', 'rerank_candidates', 'rerank_min_score',
   ]);
-  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results']);
+  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results', 'rerank_candidates', 'rerank_min_score']);
   data.searxng_enabled = createWorkspaceForm.elements['searxng_enabled'].checked ? 1 : 0;
 
   showMsg(createWorkspaceMsg, 'Creating...');
@@ -1266,8 +1271,9 @@ globalSettingsForm.addEventListener('submit', async (e) => {
     'similarity_threshold',
     'embed_model', 'embed_api_key', 'system_prompt',
     'searxng_num_results', 'searxng_query_suffix', 'rewrite_model', 'rewrite_prompt',
+    'rerank_model', 'rerank_candidates', 'rerank_min_score',
   ]);
-  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results']);
+  castNumbers(data, ['temperature', 'top_n', 'similarity_threshold', 'searxng_num_results', 'rerank_candidates', 'rerank_min_score']);
   data.searxng_enabled = globalSettingsForm.elements['searxng_enabled'].checked ? 1 : 0;
 
   showMsg(globalSettingsMsg, 'Saving...');
@@ -1310,7 +1316,7 @@ function fillForm(form, obj) {
 
 // Fields that should always be included even when empty (to allow clearing them
 // back to the built-in default at runtime)
-const _ALWAYS_INCLUDE = new Set(['rewrite_model', 'rewrite_prompt', 'system_prompt', 'searxng_query_suffix']);
+const _ALWAYS_INCLUDE = new Set(['rewrite_model', 'rerank_model', 'rewrite_prompt', 'system_prompt', 'searxng_query_suffix']);
 
 function formToObj(form, fields) {
   const obj = {};

@@ -49,6 +49,9 @@ SETTINGS_DEFAULTS = {
     "searxng_query_suffix": "site:uri.edu",
     "rewrite_model": "",
     "rewrite_prompt": "",
+    "rerank_model": "",        # blank = no reranking
+    "rerank_candidates": 30,   # chunks fetched for the reranker, which keeps top_n
+    "rerank_min_score": 0.0,   # drop reranked chunks scoring below this (0 keeps all)
 }
 WORKSPACE_DEFAULTS = {**SETTINGS_DEFAULTS, "searxng_query_suffix": ""}
 
@@ -201,6 +204,9 @@ def create_workspace(
     searxng_query_suffix: str = "",
     rewrite_model: str = "",
     rewrite_prompt: str = "",
+    rerank_model: str = "",
+    rerank_candidates: Optional[int] = None,
+    rerank_min_score: Optional[float] = None,
 ) -> dict:
     """Create a new workspace. Falls back to global defaults for blank fields."""
     defaults = get_settings()
@@ -220,6 +226,9 @@ def create_workspace(
         "searxng_query_suffix": searxng_query_suffix if searxng_query_suffix is not None else defaults["searxng_query_suffix"],
         "rewrite_model": rewrite_model or defaults["rewrite_model"],
         "rewrite_prompt": rewrite_prompt or defaults["rewrite_prompt"],
+        "rerank_model": rerank_model or defaults["rerank_model"],
+        "rerank_candidates": rerank_candidates if rerank_candidates is not None else defaults["rerank_candidates"],
+        "rerank_min_score": rerank_min_score if rerank_min_score is not None else defaults["rerank_min_score"],
         "access_key": _new_access_key(),
     }
     _put_json(_ws_key(ws["slug"], "settings.json"), ws, if_none_match=True)

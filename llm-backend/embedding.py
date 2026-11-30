@@ -117,6 +117,15 @@ def _format_query(workspace: dict, text: str) -> str:
     return text
 
 
+def search_text(metadata: dict, text: str) -> str:
+    """A chunk as it is embedded and reranked: the document title first, so a question
+    naming the document matches chunks whose body never says it. (Docling chunk text
+    already starts with its heading path.) Stored chunk text stays bare; the LLM
+    prompt adds the title itself."""
+    title = metadata.get("title") or metadata.get("filename")
+    return f"Title: {title}\n\n{text}" if title else text
+
+
 def embed_texts(workspace: dict, texts: list[str]) -> list[list[float]]:
     """Embed document texts (blocking), batching requests to the gateway."""
     kwargs = _embed_kwargs(workspace)
@@ -282,7 +291,7 @@ def embed_workspace_file(slug: str, filename: str, file_obj) -> tuple[int, str]:
     if not chunks:
         return 0, ""
 
-    vectors = embed_texts(ws, [c["text"] for c in chunks])
+    vectors = embed_texts(ws, [search_text({"filename": filename, **c}, c["text"]) for c in chunks])
 
     doc_id = str(uuid.uuid4())
     keys = _chunk_keys(doc_id, len(chunks))

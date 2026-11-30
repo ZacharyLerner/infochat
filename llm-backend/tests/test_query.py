@@ -36,6 +36,9 @@ def _make_workspace(**overrides):
         "searxng_query_suffix": "",
         "rewrite_model": "",
         "rewrite_prompt": "",
+        "rerank_model": "",
+        "rerank_candidates": 30,
+        "rerank_min_score": 0.0,
     }
     base.update(overrides)
     return base
@@ -242,3 +245,50 @@ class TestChatSession:
         with patch("query.db.list_docs", return_value=docs):
             tokens, captured = self._empty_retrieval("s-empty")
         assert tokens == reply and captured == []
+
+
+# ---------------------------------------------------------------------------
+# Reranking
+# ---------------------------------------------------------------------------
+
+class TestRerank:
+    def _run(self, ws, nodes, gateway_results=None, gateway_error=None):
+        sent = {}
+        retrieve = AsyncMock(return_value=nodes)
+
+        class FakeClient:
+            def __init__(self, **kw): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *exc): pass
+            async def post(self, url, headers, json):
+                if gateway_error:
+                    raise gateway_error
+                sent.update(url=url, json=json)
+                res = MagicMock()
+                res.json.return_value = {"results": gateway_results}
+                return res
+
+        with patch("query.embedding.retrieve", new=retrieve), patch("query.httpx.AsyncClient", FakeClient):
+            kept = asyncio.run(query._retrieve_nodes("q", ws))
+        return kept, retrieve.call_args.args[2], sent
+
+    def test_off_fetches_top_n_and_skips_gateway(self):
+        nodes = [_node(score=0.9)]
+        kept, fetched, sent = self._run(_make_workspace(), nodes)
+        assert (kept, fetched, sent) == (nodes, 5, {})
+
+    def test_fetches_candidates_reorders_and_applies_min_score(self):
+        nodes = [_node(content=c, score=0.9) for c in "abc"]
+        ws = _make_workspace(rerank_model="cohere-rerank", top_n=2, rerank_min_score=0.2)
+        results = [{"index": 2, "relevance_score": 0.8}, {"index": 0, "relevance_score": 0.1}]
+        kept, fetched, sent = self._run(ws, nodes, results)
+        assert fetched == 30
+        assert sent["url"].endswith("/rerank")
+        assert sent["json"] == {"model": "cohere-rerank", "query": "q", "top_n": 2, "documents": [f"Title: doc.txt\n\n{c}" for c in "abc"]}
+        assert kept == [nodes[2]] and nodes[2].score == 0.8
+
+    def test_gateway_failure_falls_back_to_embedding_order(self):
+        nodes = [_node(score=0.9) for _ in range(4)]
+        ws = _make_workspace(rerank_model="cohere-rerank", top_n=2)
+        kept, _, _ = self._run(ws, nodes, gateway_error=RuntimeError("down"))
+        assert kept == nodes[:2]

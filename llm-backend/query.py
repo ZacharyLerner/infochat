@@ -19,6 +19,7 @@ retrieval when enabled. Results are merged into a single labeled context block.
 import asyncio
 import datetime as _dt
 import json
+import logging
 import re
 import time as _time
 import uuid as _uuid
@@ -41,11 +42,15 @@ from llama_index.core.memory import ChatMemoryBuffer
 from llama_index.core.postprocessor import SimilarityPostprocessor
 from llama_index.llms.litellm import LiteLLM
 
+import httpx
+
 import config
 import db
 import embedding
 import searxng as _searxng
 import rewriter as _rewriter
+
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # In-process chat session registry
@@ -261,10 +266,44 @@ async def _rewrite_if_enabled(
 
 
 async def _retrieve_nodes(query: str, workspace: dict) -> list:
-    """Retrieve relevant nodes from the workspace's S3 Vectors index."""
+    """Retrieve relevant nodes from the workspace's S3 Vectors index.
+
+    With a rerank_model set, rerank_candidates chunks are fetched, reordered by
+    the gateway's reranker, and the best top_n (scoring >= rerank_min_score) kept.
+    """
     threshold = workspace["similarity_threshold"]
-    nodes = await embedding.retrieve(workspace, _safe_embed_query(query), workspace["top_n"])
-    return [n for n in nodes if n.score is None or n.score >= threshold]
+    top_n = workspace["top_n"]
+    rerank_model = (workspace.get("rerank_model") or "").strip()
+    fetch = max(top_n, workspace["rerank_candidates"]) if rerank_model else top_n
+    nodes = await embedding.retrieve(workspace, _safe_embed_query(query), fetch)
+    nodes = [n for n in nodes if n.score is None or n.score >= threshold]
+    if rerank_model and nodes:
+        try:
+            return await _rerank(query, nodes, workspace, rerank_model)
+        except Exception as exc:
+            # A reranker outage shouldn't break chat: fall back to embedding order
+            _logger.warning("rerank with %s failed, using embedding order: %s", rerank_model, exc)
+    return nodes[:top_n]
+
+
+async def _rerank(query: str, nodes: list, workspace: dict, model: str) -> list:
+    """Reorder nodes with the gateway's /rerank (Cohere format); scores become relevance scores."""
+    async with httpx.AsyncClient(timeout=20) as client:
+        res = await client.post(
+            f"{config.API_BASE.rstrip('/')}/rerank",
+            headers={"Authorization": f"Bearer {workspace['api_key']}"},
+            json={"model": model, "query": query, "top_n": workspace["top_n"],
+                  "documents": [embedding.search_text(n.node.metadata, n.node.get_content()) for n in nodes]},
+        )
+    res.raise_for_status()
+    min_score = workspace["rerank_min_score"] or 0.0
+    kept = []
+    for r in res.json()["results"]:
+        if r["relevance_score"] >= min_score:
+            node = nodes[r["index"]]
+            node.score = r["relevance_score"]
+            kept.append(node)
+    return kept
 
 
 # ---------------------------------------------------------------------------
