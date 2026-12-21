@@ -110,11 +110,12 @@ Never commit `.env` files or print key values; compare `.env` files by key name.
 
 ## Deploying
 
-Each server has a sparse checkout at `~/infochat` with only its own folder(s):
+Each server has a sparse checkout at `/opt/its/infochat` with only its own folder(s):
 
 ```bash
-git clone --filter=blob:none --sparse https://github.com/ZacharyLerner/infochat.git ~/infochat
-cd ~/infochat
+sudo install -d -o "$USER" -g docker -m 2775 /opt/its/infochat   # /opt/its is root's; the docker group shares the checkout
+git clone --filter=blob:none --sparse https://github.com/ZacharyLerner/infochat.git /opt/its/infochat
+cd /opt/its/infochat
 git sparse-checkout set llm-backend   # or: universal-chat uploader scheduler (10.140.2.31)
 cd llm-backend
 # create .env (see the folder's README)
@@ -123,7 +124,7 @@ docker compose -f docker-compose.yml up -d --build
 
 `-f docker-compose.yml` skips `docker-compose.override.yml` (the dev setup). To update: `git pull` from
 the repo root, then the same `up -d --build` in each changed folder. The uploader's compose file also runs
-the scheduler, so that server needs both folders. To roll back: `git checkout <commit>` in `~/infochat`,
+the scheduler, so that server needs both folders. To roll back: `git checkout <commit>` in `/opt/its/infochat`,
 rebuild, and return to `main` once the fix is pushed.
 
 - **HTTPS.** Chat and the uploader serve a self-signed cert built into the image; the backend makes its
